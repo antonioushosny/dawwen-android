@@ -1,0 +1,266 @@
+package com.tony.dawwen
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Paint
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+/** شاشة الملاحظات مقسّمة على الأقسام + تصدير ومشاركة. */
+class NotesActivity : BaseActivity() {
+
+    companion object {
+        private const val REQ_SAVE_XLSX = 21
+    }
+
+    private lateinit var list: LinearLayout
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val root = FrameLayout(this).apply { setBackgroundColor(C.BG) }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(4))
+        }
+        top.addView(label("الملاحظات", 28f, C.TEXT, true), lp(0, WRAP, 1f))
+        top.addView(smallButton("+ قسم") { addZone() }, lp(WRAP, WRAP).apply { marginEnd = dp(6) })
+        top.addView(smallButton("تصدير") { exportMenu() }, lp(WRAP, WRAP).apply { marginEnd = dp(6) })
+        top.addView(smallButton("⚙") { startActivity(Intent(this, SettingsActivity::class.java)) })
+        column.addView(top, lp(MATCH, WRAP))
+
+        column.addView(
+            label("دوس على الدايرة لما تخلص · دوس على الملاحظة للنقل أو التعديل أو المسح", 13f, C.SUB).apply {
+                setPadding(dp(18), dp(2), dp(18), dp(8))
+            },
+            lp(MATCH, WRAP)
+        )
+
+        list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(120))
+        }
+        val scroll = ScrollView(this).apply { addView(list) }
+        column.addView(scroll, lp(MATCH, 0, 1f))
+        root.addView(column, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        val fab = FrameLayout(this).apply {
+            background = oval(C.RED)
+            elevation = dp(8).toFloat()
+            isClickable = true
+            setOnClickListener {
+                startActivity(
+                    Intent(this@NotesActivity, MainActivity::class.java)
+                        .putExtra(MainActivity.EXTRA_LISTEN, true)
+                )
+            }
+        }
+        fab.addView(ImageView(this).apply { setImageResource(R.drawable.ic_mic) },
+            FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER))
+        root.addView(fab, FrameLayout.LayoutParams(dp(68), dp(68), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = dp(24)
+        })
+
+        setContentView(root)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        render()
+    }
+
+    private fun smallButton(text: String, onClick: () -> Unit): TextView =
+        button(text, C.CARD, C.TEXT, 12, onClick).apply {
+            textSize = 15f
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+        }
+
+    // ---------------- العرض ----------------
+
+    private fun render() {
+        list.removeAllViews()
+        val zones = db.zones()
+        val notes = db.notes()
+        val zoneById = zones.associateBy { it.id }
+
+        for (z in zones) {
+            val items = notes.filter { it.zoneId == z.id && !it.done }.sortedBy { it.position }
+            list.addView(zoneSection(z, items))
+        }
+
+        val done = notes.filter { it.done }.sortedByDescending { it.doneAt }
+        if (done.isNotEmpty()) {
+            list.addView(label("اتعملت (${done.size})", 17f, C.SUB, true).apply {
+                setPadding(dp(20), dp(20), dp(20), dp(8))
+            })
+            for (n in done) list.addView(noteRow(n, zoneById[n.zoneId], true))
+        }
+    }
+
+    private fun zoneSection(z: Zone, items: List<Note>): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundRect(withAlpha(z.color, 0x1C), dp(18).toFloat())
+            setPadding(0, dp(2), 0, if (items.isEmpty()) dp(2) else dp(10))
+            layoutParams = lp(MATCH, WRAP).apply { setMargins(dp(10), dp(5), dp(10), dp(5)) }
+        }
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(10))
+            isClickable = true
+            setOnClickListener { zoneMenu(z, items) }
+        }
+        head.addView(View(this).apply { background = oval(z.color) },
+            lp(dp(10), dp(10)).apply { marginEnd = dp(10) })
+        head.addView(label(z.name, 18f, z.color, true))
+        if (items.isNotEmpty()) head.addView(label("   ${items.size}", 16f, C.SUB, true))
+        box.addView(head, lp(MATCH, WRAP))
+        items.forEach { box.addView(noteRow(it, z, false)) }
+        return box
+    }
+
+    private fun noteRow(n: Note, z: Zone?, done: Boolean): View {
+        val color = z?.color ?: C.SUB
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundRect(C.CARD, dp(14).toFloat())
+            setPadding(dp(10), dp(12), dp(14), dp(12))
+            isClickable = true
+            setOnClickListener { noteMenu(n) }
+            setOnLongClickListener { noteMenu(n); true }
+            if (done) alpha = 0.65f
+            layoutParams = lp(MATCH, WRAP).apply { setMargins(dp(10), dp(4), dp(10), dp(4)) }
+        }
+
+        row.addView(View(this).apply { background = roundRect(if (done) C.SUB else color, dp(2).toFloat()) },
+            lp(dp(4), dp(36)).apply { marginEnd = dp(12) })
+
+        val check = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(C.WHITE)
+            textSize = 15f
+            text = if (done) "✓" else ""
+            background = if (done) oval(C.SUB) else oval(Color.TRANSPARENT, dp(2), color)
+            setOnClickListener {
+                db.setDone(n.id, !done)
+                render()
+            }
+        }
+        row.addView(check, lp(dp(28), dp(28)).apply { marginEnd = dp(12) })
+
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(label(n.text, 16f, if (done) C.SUB else C.TEXT).apply {
+            textAlignment = View.TEXT_ALIGNMENT_TEXT_START
+            if (done) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+        }, lp(MATCH, WRAP))
+        val meta = if (done) "من: ${z?.name ?: "-"} · ${ago(n.doneAt)}" else ago(n.createdAt)
+        texts.addView(label(meta, 12f, C.SUB).apply { textAlignment = View.TEXT_ALIGNMENT_VIEW_START }, lp(MATCH, WRAP))
+        row.addView(texts, lp(0, WRAP, 1f))
+        return row
+    }
+
+    // ---------------- القوائم ----------------
+
+    private fun noteMenu(n: Note) {
+        val items = arrayOf("نقل لقسم تاني", "تعديل", "مشاركة", "مسح")
+        AlertDialog.Builder(this)
+            .setTitle(n.text.take(60))
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> moveNote(n)
+                    1 -> promptText("تعديل الملاحظة", n.text) { db.updateText(n.id, it); render() }
+                    2 -> Exporter.shareText(this, n.text, "ملاحظة")
+                    3 -> confirm("تمسح الملاحظة دي؟", n.text, "مسح") { db.deleteNote(n.id); render() }
+                }
+            }
+            .show()
+    }
+
+    private fun moveNote(n: Note) {
+        val targets = db.zones().filter { it.id != n.zoneId || n.done }
+        AlertDialog.Builder(this)
+            .setTitle("انقلها لـ")
+            .setItems(targets.map { it.name }.toTypedArray()) { _, which ->
+                db.moveNote(n.id, targets[which].id)
+                render()
+            }
+            .show()
+    }
+
+    private fun zoneMenu(z: Zone, items: List<Note>) {
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        actions += "مشاركة القسم ده" to { Exporter.shareText(this, Exporter.zoneText(z, items), z.name) }
+        if (!z.isInbox) {
+            actions += "تغيير الاسم" to {
+                promptText("اسم القسم", z.name) { db.renameZone(z.id, it); render() }
+            }
+            actions += "مسح القسم" to {
+                confirm("تمسح قسم «${z.name}»؟", "الملاحظات اللي فيه هترجع لـ «للفرز».", "مسح") {
+                    db.deleteZone(z.id)
+                    render()
+                }
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(z.name)
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
+            .show()
+    }
+
+    private fun addZone() {
+        promptText("قسم جديد", "", "إضافة") { name ->
+            db.addZone(name)
+            render()
+        }
+    }
+
+    // ---------------- التصدير ----------------
+
+    private fun exportMenu() {
+        val items = arrayOf(
+            "مشاركة كنص (Keep · OneNote · إيميل · واتساب)",
+            "مشاركة ملف Excel",
+            "حفظ ملف Excel على الموبايل",
+        )
+        AlertDialog.Builder(this)
+            .setTitle("تصدير كل الملاحظات بأقسامها")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> Exporter.shareText(this, Exporter.allText(db.zones(), db.notes()), "ملاحظاتي")
+                    1 -> runCatching { Exporter.shareXlsx(this, db.zones(), db.notes()) }
+                        .onFailure { toast("معرفتش أعمل الملف: ${it.message}") }
+                    2 -> startActivityForResult(
+                        Intent(Intent.ACTION_CREATE_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType(Exporter.XLSX_MIME)
+                            .putExtra(Intent.EXTRA_TITLE, Exporter.fileName()),
+                        REQ_SAVE_XLSX
+                    )
+                }
+            }
+            .show()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_SAVE_XLSX || resultCode != Activity.RESULT_OK) return
+        val uri = data?.data ?: return
+        runCatching {
+            contentResolver.openOutputStream(uri)?.use { Exporter.writeXlsx(it, db.zones(), db.notes()) }
+        }.onSuccess { toast("اتحفظ ✓") }
+            .onFailure { toast("معرفتش أحفظ الملف: ${it.message}") }
+    }
+}
