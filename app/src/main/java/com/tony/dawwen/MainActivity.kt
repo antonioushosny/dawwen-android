@@ -57,6 +57,7 @@ class MainActivity : BaseActivity() {
         setMode(Mode.IDLE)
         val wantListen = prefs.autoStart || intent.getBooleanExtra(EXTRA_LISTEN, false)
         if (savedInstanceState == null && wantListen) handler.postDelayed({ startListening() }, 250)
+        if (savedInstanceState == null) Updater.checkForUpdate(this)
     }
 
     override fun onNewIntent(intent: Intent) {

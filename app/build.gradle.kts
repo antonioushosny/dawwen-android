@@ -11,8 +11,13 @@ android {
         applicationId = "com.tony.dawwen"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
+        versionName = (project.findProperty("appVersionName") as String?) ?: "1.0"
+        buildConfigField("String", "REPO", "\"antonioushosny/dawwen-android\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
