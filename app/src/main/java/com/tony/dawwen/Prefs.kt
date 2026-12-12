@@ -12,7 +12,7 @@ class Prefs(ctx: Context) {
 
     /** يقفل التطبيق لوحده بعد الحفظ */
     var closeAfterSave: Boolean
-        get() = sp.getBoolean("closeAfterSave", true)
+        get() = sp.getBoolean("closeAfterSave", false)
         set(v) = sp.edit().putBoolean("closeAfterSave", v).apply()
 
     /** يبدأ يسمع أول ما التطبيق يفتح */
