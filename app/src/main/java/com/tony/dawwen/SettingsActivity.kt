@@ -33,6 +33,16 @@ class SettingsActivity : BaseActivity() {
             if (prefs.lang == "en-US") 1 else 0
         ) { prefs.lang = if (it == 1) "en-US" else "ar-EG" })
 
+        col.addView(label("تنزيل حزمة الصوت بدون نت ←", 17f, C.GREEN, true).apply {
+            background = roundRect(C.CARD, dp(16).toFloat(), dp(2), C.GREEN)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            isClickable = true
+            setOnClickListener { openOfflineSpeechSettings() }
+        }, lp(MATCH, WRAP).apply { bottomMargin = dp(12) })
+        col.addView(label("لو التطبيق قالك إن اللغة مش متاحة وانت من غير نت، دوس هنا ونزّل «العربية (مصر)» أو الإنجليزي من صفحة التعرّف على الكلام بدون إنترنت.", 13f, C.SUB).apply {
+            setPadding(dp(4), 0, dp(4), dp(16))
+        })
+
         col.addView(segmentCard(
             "سرعة الاستماع",
             "قد إيه يستنى لحد ما تبدأ تتكلم، وقد إيه يستحمل سكوتك في النص",

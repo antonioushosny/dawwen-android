@@ -2,12 +2,15 @@ package com.tony.dawwen
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -94,6 +97,20 @@ fun Context.button(text: String, bg: Int, fg: Int, radiusDp: Int = 14, onClick: 
     }
 
 fun Context.toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+/** يودّي المستخدم لشاشة تنزيل حزمة التعرف على الصوت بدون نت. */
+fun Context.openOfflineSpeechSettings() {
+    try {
+        startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: ActivityNotFoundException) {
+        try {
+            startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            toast("دوّر على «التعرّف على الكلام بدون إنترنت» في إعدادات الصوت")
+        } catch (e2: ActivityNotFoundException) {
+            toast("افتح إعدادات Google ← الصوت ← التعرّف على الكلام بدون إنترنت، ونزّل اللغة")
+        }
+    }
+}
 
 fun Context.promptText(title: String, initial: String, okLabel: String = "حفظ", onOk: (String) -> Unit) {
     val input = EditText(this).apply {

@@ -165,6 +165,9 @@ class MainActivity : BaseActivity() {
         actions.visibility = if (m == Mode.SAVED) View.VISIBLE else View.GONE
         cancel.visibility = if (m == Mode.LISTENING || m == Mode.CHOOSE_ZONE) View.VISIBLE else View.GONE
         status.visibility = if (m == Mode.SAVED) View.GONE else View.VISIBLE
+        status.setTextColor(C.SUB)
+        status.setOnClickListener(null)
+        status.isClickable = false
         transcript.setTextColor(if (m == Mode.SAVED) C.SUB else C.TEXT)
         when (m) {
             Mode.IDLE -> {
@@ -296,15 +299,22 @@ class MainActivity : BaseActivity() {
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
                 "مسمعتش حاجة — دوس على المايك وجرّب تاني"
             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                "محتاج نت، أو نزّل العربي أوفلاين من إعدادات Google للصوت"
+                "محتاج نت، أو دوس هنا تنزّل الصوت أوفلاين"
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
                 "لازم تسمح للتطبيق يستخدم المايك"
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
                 "خدمة الصوت مشغولة — جرّب تاني"
-            12, 13 -> "اللغة دي مش متاحة — نزّلها من إعدادات Google للصوت"
+            12, 13 -> "اللغة دي لسه مش منزّلة — دوس هنا تنزّلها"
             else -> "حصلت مشكلة (كود $error) — جرّب تاني"
         }
         setMode(Mode.IDLE, msg)
+        val offerDownload = error == 12 || error == 13 ||
+            error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT
+        if (offerDownload) {
+            status.setTextColor(C.GREEN)
+            status.isClickable = true
+            status.setOnClickListener { openOfflineSpeechSettings() }
+        }
     }
 
     private fun finishWith(text: String) {
