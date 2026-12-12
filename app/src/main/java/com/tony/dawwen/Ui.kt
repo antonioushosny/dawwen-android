@@ -98,26 +98,23 @@ fun Context.button(text: String, bg: Int, fg: Int, radiusDp: Int = 14, onClick: 
 
 fun Context.toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
-/** بيشرح للمستخدم إزاي ينزّل حزمة التعرف على الصوت بدون نت، وبيفتحله تطبيق Google على طول. */
+/**
+ * مكان تنزيل لغة التعرّف على الصوت بدون نت بيختلف من موبايل لموبايل وإصدار لإصدار،
+ * فمفيش زرار واحد بيوصّلك له في كل الأجهزة. أقرب حاجة ثابتة هي البحث جوه الإعدادات نفسها.
+ */
 fun Context.openOfflineSpeechSettings() {
-    val steps = "علشان تنزّل اللغة عشان تشتغل من غير نت:\n\n" +
-        "1. دلوقتي هيفتحلك تطبيق Google (الدائرة الملوّنة G)\n" +
-        "2. دوس على صورتك الشخصية فوق يمين الشاشة\n" +
-        "3. الإعدادات (Settings)\n" +
-        "4. الصوت (Voice)\n" +
-        "5. التعرّف على الكلام بدون إنترنت (Offline speech recognition)\n" +
-        "6. كل اللغات (All languages)\n" +
-        "7. حمّل «العربية (مصر)» ولو حابب «English (US)» كمان"
-    confirm("تنزيل حزمة الصوت أوفلاين", steps, "افتح تطبيق Google") {
-        val launch = packageManager.getLaunchIntentForPackage("com.google.android.googlequicksearchbox")
+    val steps = "الإعدادات دي بتتغيّر مكانها حسب نوع الموبايل، فأسهل طريقة:\n\n" +
+        "1. دلوقتي هيفتحلك تطبيق الإعدادات (Settings)\n" +
+        "2. دوس على أيقونة البحث 🔍 فوق\n" +
+        "3. اكتب: speech  (أو: كلام، أو: voice input)\n" +
+        "4. دوس على النتيجة اللي اسمها حاجة زي «On-device speech recognition» أو «التعرّف على الكلام بدون إنترنت»\n" +
+        "5. هتلاقي جنب كل لغة زرار تنزيل — نزّل «العربية (مصر)» ولو حابب «English (US)» كمان\n\n" +
+        "لو البحث مطلّعش نتيجة، معناها موبايلك بيحمّل لغة الصوت من جوه تطبيق Google نفسه: افتح تطبيق Google ← صورتك الشخصية ← الإعدادات ← الصوت."
+    confirm("تنزيل حزمة الصوت أوفلاين", steps, "افتح الإعدادات") {
         try {
-            if (launch != null) {
-                startActivity(launch)
-            } else {
-                startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
+            startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: ActivityNotFoundException) {
-            toast("نزّل تطبيق Google من المتجر الأول، وبعدين ارجع اتبع الخطوات")
+            toast("افتح تطبيق الإعدادات يدويًا وابحث عن speech")
         }
     }
 }
