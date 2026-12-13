@@ -29,6 +29,7 @@ class MainActivity : BaseActivity() {
 
     private var mode = Mode.IDLE
     private var recognizer: SpeechRecognizer? = null
+    private var offline: OfflineListening? = null
     private val handler = Handler(Looper.getMainLooper())
     private var lastPartial = ""
     private var pendingText = ""
@@ -50,6 +51,8 @@ class MainActivity : BaseActivity() {
     private val noSpeechTimeout = Runnable {
         if (mode == Mode.LISTENING && !heardSpeech && lastPartial.isEmpty()) {
             recognizer?.cancel()
+            offline?.cancel()
+            offline = null
             setMode(Mode.IDLE, "مسمعتش حاجة — دوس على المايك وجرّب تاني")
         }
     }
@@ -73,6 +76,8 @@ class MainActivity : BaseActivity() {
         super.onPause()
         if (mode == Mode.LISTENING) {
             recognizer?.cancel()
+            offline?.cancel()
+            offline = null
             handler.removeCallbacks(noSpeechTimeout)
             setMode(Mode.IDLE)
         }
@@ -82,6 +87,8 @@ class MainActivity : BaseActivity() {
         handler.removeCallbacksAndMessages(null)
         recognizer?.destroy()
         recognizer = null
+        offline?.cancel()
+        offline = null
         unmuteBeep()
         super.onDestroy()
     }
@@ -220,7 +227,11 @@ class MainActivity : BaseActivity() {
     private fun pauseMs(): Long = when (prefs.speed) { 0 -> 1000L; 2 -> 3500L; else -> 2000L }
 
     private fun onMicTap() {
-        if (mode == Mode.LISTENING) recognizer?.stopListening() else startListening()
+        if (mode != Mode.LISTENING) {
+            startListening()
+            return
+        }
+        if (prefs.useOfflineEngine) offline?.stop() else recognizer?.stopListening()
     }
 
     private fun startListening(fresh: Boolean = true) {
@@ -228,13 +239,6 @@ class MainActivity : BaseActivity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
             return
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            setMode(Mode.IDLE, "الموبايل مفيهوش خدمة تحويل الكلام لنص — فعّل تطبيق Google")
-            return
-        }
-        recognizer?.destroy()
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
-
         if (fresh) {
             lastPartial = ""
             pendingText = ""
@@ -244,6 +248,16 @@ class MainActivity : BaseActivity() {
             handler.removeCallbacks(noSpeechTimeout)
             handler.postDelayed(noSpeechTimeout, waitMs())
         }
+        if (prefs.useOfflineEngine) startOfflineListening() else startGoogleListening()
+    }
+
+    private fun startGoogleListening() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            setMode(Mode.IDLE, "الموبايل مفيهوش خدمة تحويل الكلام لنص — فعّل تطبيق Google")
+            return
+        }
+        recognizer?.destroy()
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
 
         val lang = prefs.lang
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -260,9 +274,45 @@ class MainActivity : BaseActivity() {
         recognizer?.startListening(intent)
     }
 
+    private fun startOfflineListening() {
+        if (!OfflineVoice.isDownloaded(this)) {
+            setMode(Mode.IDLE, "الموديل الأوفلاين لسه مش منزّل — من الإعدادات")
+            return
+        }
+        status.text = "بيجهّز الموديل…"
+        OfflineVoice.loadModel(this) { model ->
+            if (mode != Mode.LISTENING) return@loadModel
+            if (model == null) {
+                setMode(Mode.IDLE, "معرفتش أحمّل الموديل الأوفلاين — جرّب تنزّله تاني من الإعدادات")
+                return@loadModel
+            }
+            muteBeep()
+            offline = OfflineListening(
+                model,
+                onPartial = { t ->
+                    if (mode == Mode.LISTENING) {
+                        heardSpeech = true
+                        lastPartial = t
+                        transcript.text = t
+                        status.text = "دوس لما تخلص — أو اسكت بس"
+                    }
+                },
+                onFinal = { t -> finishWith(t) },
+                onError = { msg ->
+                    if (mode == Mode.LISTENING) {
+                        if (lastPartial.isNotEmpty()) finishWith(lastPartial)
+                        else setMode(Mode.IDLE, "حصلت مشكلة في المحرك الأوفلاين: $msg")
+                    }
+                }
+            ).also { it.start() }
+        }
+    }
+
     private fun cancelAll() {
         handler.removeCallbacks(noSpeechTimeout)
         recognizer?.cancel()
+        offline?.cancel()
+        offline = null
         pendingText = ""
         setMode(Mode.IDLE)
     }
