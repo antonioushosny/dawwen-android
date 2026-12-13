@@ -69,7 +69,7 @@ class SettingsActivity : BaseActivity() {
             isClickable = true
             setOnClickListener {
                 confirm("تمسح كل الملاحظات؟", "مش هتقدر ترجّعها تاني. الأقسام هتفضل زي ما هي.", "امسح الكل") {
-                    db.notes().filter { it.reminderAt > 0 }.forEach { Reminders.cancel(this, it.id) }
+                    db.notes().filter { it.reminderAt > 0 }.forEach { Reminders.cancel(this@SettingsActivity, it.id) }
                     db.clearNotes()
                     toast("اتمسحت")
                 }

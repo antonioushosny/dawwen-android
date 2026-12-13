@@ -54,7 +54,7 @@ class NotesActivity : BaseActivity() {
         column.addView(top, lp(MATCH, WRAP))
 
         column.addView(
-            label("دوس على الدايرة لما تخلص · دوس على الملاحظة للنقل أو التعديل · اسحبها يمين أو شمال للمسح", 13f, C.SUB).apply {
+            label("دوس على الدايرة لما تخلص · دوس على ⋮ للنقل أو التعديل أو التنبيه · اسحب الملاحظة يمين أو شمال للمسح", 13f, C.SUB).apply {
                 setPadding(dp(18), dp(2), dp(18), dp(8))
             },
             lp(MATCH, WRAP)
@@ -159,10 +159,6 @@ class NotesActivity : BaseActivity() {
             gravity = Gravity.CENTER_VERTICAL
             background = roundRect(C.CARD, dp(14).toFloat())
             setPadding(dp(10), dp(12), dp(14), dp(12))
-            isClickable = true
-            isSoundEffectsEnabled = false
-            setOnClickListener { noteMenu(n) }
-            setOnLongClickListener { noteMenu(n); true }
             if (done) alpha = 0.65f
             layoutParams = lp(MATCH, WRAP).apply { setMargins(dp(10), dp(4), dp(10), dp(4)) }
         }
@@ -193,6 +189,14 @@ class NotesActivity : BaseActivity() {
         if (n.reminderAt > 0) meta += "  ⏰ ${formatReminder(n.reminderAt)}"
         texts.addView(label(meta, 12f, C.SUB).apply { textAlignment = View.TEXT_ALIGNMENT_VIEW_START }, lp(MATCH, WRAP))
         row.addView(texts, lp(0, WRAP, 1f))
+
+        row.addView(label("⋮", 22f, C.SUB, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(4), dp(4), dp(4))
+            isClickable = true
+            isSoundEffectsEnabled = false
+            setOnClickListener { noteMenu(n) }
+        }, lp(WRAP, WRAP))
         return row
     }
 
