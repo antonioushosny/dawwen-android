@@ -159,6 +159,10 @@ class NotesActivity : BaseActivity() {
             gravity = Gravity.CENTER_VERTICAL
             background = roundRect(C.CARD, dp(14).toFloat())
             setPadding(dp(10), dp(12), dp(14), dp(12))
+            // لازم تفضل clickable حتى من غير زرار: عشان تاخد اللمسة العادية لوحدها
+            // ومتسيبهاش توصل للمسح المخبّي تحتها في طبقة السحب.
+            isClickable = true
+            isSoundEffectsEnabled = false
             if (done) alpha = 0.65f
             layoutParams = lp(MATCH, WRAP).apply { setMargins(dp(10), dp(4), dp(10), dp(4)) }
         }

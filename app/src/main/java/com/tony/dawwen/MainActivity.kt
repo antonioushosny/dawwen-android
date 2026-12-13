@@ -34,7 +34,7 @@ class MainActivity : BaseActivity() {
     private var pendingText = ""
     private var heardSpeech = false
     private var startedAt = 0L
-    private var beepMuted = false
+    private var savedVolumes: MutableMap<Int, Int>? = null
 
     private lateinit var micFrame: FrameLayout
     private lateinit var ring: View
@@ -87,26 +87,34 @@ class MainActivity : BaseActivity() {
     }
 
     /**
-     * خدمة التعرّف على الصوت بتدّي صفّارة بداية ونهاية، وممكن تطلع من الميديا أو ستريم النظام
-     * حسب الموبايل — بنكتمهم لحظة الاستماع بس، وسايبين صوت الإشعارات والمنبّه زي ما هو.
+     * خدمة التعرّف على الصوت بتدّي صفّارة بداية ونهاية، وبتختلف الستريم اللي بتطلع منه حسب
+     * الموبايل — فبنكتم الميديا والنظام والإشعارات لحظة الاستماع بس (مش المنبّه)، ونرجّعهم
+     * لمستواهم الأصلي أول ما نخلص، بدل ما نعتمد على علم الكتم اللي بعض الأجهزة بتتجاهله.
      */
     private val mutedStreams = intArrayOf(
         AudioManager.STREAM_MUSIC,
-        AudioManager.STREAM_SYSTEM
+        AudioManager.STREAM_SYSTEM,
+        AudioManager.STREAM_NOTIFICATION
     )
 
     private fun muteBeep() {
-        if (beepMuted) return
+        if (savedVolumes != null) return
         val am = getSystemService(AUDIO_SERVICE) as? AudioManager ?: return
-        for (s in mutedStreams) runCatching { am.adjustStreamVolume(s, AudioManager.ADJUST_MUTE, 0) }
-        beepMuted = true
+        val saved = HashMap<Int, Int>()
+        for (s in mutedStreams) {
+            runCatching {
+                saved[s] = am.getStreamVolume(s)
+                am.setStreamVolume(s, 0, 0)
+            }
+        }
+        savedVolumes = saved
     }
 
     private fun unmuteBeep() {
-        if (!beepMuted) return
+        val saved = savedVolumes ?: return
         val am = getSystemService(AUDIO_SERVICE) as? AudioManager ?: return
-        for (s in mutedStreams) runCatching { am.adjustStreamVolume(s, AudioManager.ADJUST_UNMUTE, 0) }
-        beepMuted = false
+        for ((s, v) in saved) runCatching { am.setStreamVolume(s, v, 0) }
+        savedVolumes = null
     }
 
     // ---------------- الواجهة ----------------

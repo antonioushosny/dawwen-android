@@ -29,4 +29,9 @@ class Prefs(ctx: Context) {
     var lang: String
         get() = sp.getString("lang", "ar-EG") ?: "ar-EG"
         set(v) = sp.edit().putString("lang", v).apply()
+
+    /** نغمة إشعار التنبيه المختارة؛ null يعني الافتراضي (نغمة منبّه الموبايل) */
+    var reminderSoundUri: String?
+        get() = sp.getString("reminderSoundUri", null)
+        set(v) = sp.edit().putString("reminderSoundUri", v).apply()
 }

@@ -1,6 +1,10 @@
 package com.tony.dawwen
 
+import android.app.Activity
+import android.content.Intent
 import android.content.res.ColorStateList
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -10,6 +14,12 @@ import android.widget.Switch
 import android.widget.TextView
 
 class SettingsActivity : BaseActivity() {
+
+    companion object {
+        private const val REQ_PICK_RINGTONE = 31
+    }
+
+    private lateinit var reminderSoundBox: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,6 +72,10 @@ class SettingsActivity : BaseActivity() {
             prefs.closeAfterSave
         ) { prefs.closeAfterSave = it })
 
+        reminderSoundBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(reminderSoundBox)
+        renderReminderSoundCard()
+
         col.addView(label("مسح كل الملاحظات", 17f, C.DARK_RED, true).apply {
             gravity = Gravity.CENTER
             background = roundRect(C.CARD, dp(16).toFloat(), dp(2), C.DARK_RED)
@@ -80,6 +94,48 @@ class SettingsActivity : BaseActivity() {
             setBackgroundColor(C.BG)
             addView(col)
         })
+    }
+
+    private fun renderReminderSoundCard() {
+        reminderSoundBox.removeAllViews()
+        val currentUri = prefs.reminderSoundUri?.let { Uri.parse(it) }
+            ?: RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
+        val currentName = currentUri?.let {
+            runCatching { RingtoneManager.getRingtone(this, it)?.getTitle(this) }.getOrNull()
+        } ?: "نغمة المنبه الافتراضية"
+
+        reminderSoundBox.addView(card().apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(
+                texts("صوت التنبيه", "النغمة اللي بتتشغّل لما يجيلك تذكير بملاحظة — $currentName"),
+                lp(0, WRAP, 1f).apply { marginEnd = dp(12) }
+            )
+            addView(button("اختار", C.GREEN, C.WHITE) { pickReminderSound() })
+        })
+    }
+
+    private fun pickReminderSound() {
+        val current = prefs.reminderSoundUri?.let { Uri.parse(it) }
+            ?: RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
+        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "اختار صوت التنبيه")
+            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, current)
+        }
+        startActivityForResult(intent, REQ_PICK_RINGTONE)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_PICK_RINGTONE || resultCode != Activity.RESULT_OK) return
+        val uri = data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        prefs.reminderSoundUri = uri?.toString()
+        Reminders.recreateChannel(this)
+        renderReminderSoundCard()
+        toast("اتحفظت نغمة التنبيه ✓")
     }
 
     private fun card(): LinearLayout = LinearLayout(this).apply {

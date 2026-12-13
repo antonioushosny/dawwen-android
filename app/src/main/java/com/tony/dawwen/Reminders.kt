@@ -7,22 +7,48 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 
-/** تنبيهات الملاحظات: بتتجدول بـ AlarmManager وبتظهر كإشعار عادي في وقتها حتى لو التطبيق مقفول. */
+/** تنبيهات الملاحظات: بتتجدول بـ AlarmManager وبتظهر كإشعار بصوت واضح (زي المنبه) في وقتها حتى لو التطبيق مقفول. */
 object Reminders {
-    private const val CHANNEL_ID = "note_reminders"
+    private const val CHANNEL_ID = "note_reminders_v2"
     private const val EXTRA_NOTE_ID = "note_id"
     private const val EXTRA_NOTE_TEXT = "note_text"
+
+    private fun soundUri(ctx: Context): Uri {
+        val saved = Prefs(ctx).reminderSoundUri
+        if (saved != null) return Uri.parse(saved)
+        return RingtoneManager.getActualDefaultRingtoneUri(ctx, RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+    }
+
+    private fun buildChannel(ctx: Context): NotificationChannel =
+        NotificationChannel(CHANNEL_ID, "تذكير بالملاحظات", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "تنبيه في الوقت اللي اخترته لملاحظة معينة"
+            enableVibration(true)
+            setSound(
+                soundUri(ctx),
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+        }
 
     fun createChannel(ctx: Context) {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "تذكير بالملاحظات", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "تنبيه في الوقت اللي اخترته لملاحظة معينة"
-            }
-        )
+        nm.createNotificationChannel(buildChannel(ctx))
+    }
+
+    /** القناة مش بتتغيّر بعد ما تتعمل، فلو المستخدم غيّر النغمة بنمسحها ونعملها تاني بالصوت الجديد. */
+    fun recreateChannel(ctx: Context) {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.deleteNotificationChannel(CHANNEL_ID)
+        nm.createNotificationChannel(buildChannel(ctx))
     }
 
     private fun pendingIntent(ctx: Context, noteId: Long, text: String): PendingIntent {
@@ -58,6 +84,8 @@ object Reminders {
             .setContentTitle("تذكير")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .setContentIntent(openIntent)
             .build()
