@@ -87,14 +87,12 @@ class MainActivity : BaseActivity() {
     }
 
     /**
-     * خدمة التعرّف على الصوت بتدّي صفّارة بداية ونهاية، وممكن تطلع من ستريمات مختلفة حسب الموبايل
-     * (ميديا، نظام، إشعارات) — بنكتمهم كلهم لحظة الاستماع عشان محدش حوالينا يسمع أي صوت خالص.
+     * خدمة التعرّف على الصوت بتدّي صفّارة بداية ونهاية، وممكن تطلع من الميديا أو ستريم النظام
+     * حسب الموبايل — بنكتمهم لحظة الاستماع بس، وسايبين صوت الإشعارات والمنبّه زي ما هو.
      */
     private val mutedStreams = intArrayOf(
         AudioManager.STREAM_MUSIC,
-        AudioManager.STREAM_SYSTEM,
-        AudioManager.STREAM_NOTIFICATION,
-        AudioManager.STREAM_ALARM
+        AudioManager.STREAM_SYSTEM
     )
 
     private fun muteBeep() {

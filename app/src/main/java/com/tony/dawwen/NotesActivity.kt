@@ -1,10 +1,15 @@
 package com.tony.dawwen
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Paint
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
@@ -15,6 +20,10 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
 
 /** شاشة الملاحظات مقسّمة على الأقسام + تصدير ومشاركة. */
@@ -22,6 +31,7 @@ class NotesActivity : BaseActivity() {
 
     companion object {
         private const val REQ_SAVE_XLSX = 21
+        private const val REQ_NOTIF_PERM = 22
     }
 
     private lateinit var list: LinearLayout
@@ -114,6 +124,7 @@ class NotesActivity : BaseActivity() {
 
     private fun deleteNote(n: Note) {
         db.deleteNote(n.id)
+        Reminders.cancel(this, n.id)
         render()
     }
 
@@ -178,7 +189,8 @@ class NotesActivity : BaseActivity() {
             textAlignment = View.TEXT_ALIGNMENT_TEXT_START
             if (done) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
         }, lp(MATCH, WRAP))
-        val meta = if (done) "من: ${z?.name ?: "-"} · ${ago(n.doneAt)}" else ago(n.createdAt)
+        var meta = if (done) "من: ${z?.name ?: "-"} · ${ago(n.doneAt)}" else ago(n.createdAt)
+        if (n.reminderAt > 0) meta += "  ⏰ ${formatReminder(n.reminderAt)}"
         texts.addView(label(meta, 12f, C.SUB).apply { textAlignment = View.TEXT_ALIGNMENT_VIEW_START }, lp(MATCH, WRAP))
         row.addView(texts, lp(0, WRAP, 1f))
         return row
@@ -252,18 +264,53 @@ class NotesActivity : BaseActivity() {
     // ---------------- القوائم ----------------
 
     private fun noteMenu(n: Note) {
-        val items = arrayOf("نقل لقسم تاني", "تعديل", "مشاركة", "مسح")
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        actions += "نقل لقسم تاني" to { moveNote(n) }
+        actions += "تعديل" to { promptText("تعديل الملاحظة", n.text) { db.updateText(n.id, it); render() } }
+        actions += "مشاركة" to { Exporter.shareText(this, n.text, "ملاحظة") }
+        if (n.reminderAt > 0) {
+            actions += "تغيير التنبيه (${formatReminder(n.reminderAt)})" to { pickReminder(n) }
+            actions += "إلغاء التنبيه" to {
+                db.setReminder(n.id, null)
+                Reminders.cancel(this, n.id)
+                render()
+            }
+        } else {
+            actions += "ضبط تنبيه" to { pickReminder(n) }
+        }
+        actions += "مسح" to { confirm("تمسح الملاحظة دي؟", n.text, "مسح") { deleteNote(n) } }
+
         AlertDialog.Builder(this)
             .setTitle(n.text.take(60))
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> moveNote(n)
-                    1 -> promptText("تعديل الملاحظة", n.text) { db.updateText(n.id, it); render() }
-                    2 -> Exporter.shareText(this, n.text, "ملاحظة")
-                    3 -> confirm("تمسح الملاحظة دي؟", n.text, "مسح") { db.deleteNote(n.id); render() }
-                }
-            }
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
             .show()
+    }
+
+    private fun formatReminder(atMillis: Long): String =
+        SimpleDateFormat("d/M - HH:mm", Locale.getDefault()).format(Date(atMillis))
+
+    private fun pickReminder(n: Note) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF_PERM)
+            toast("وافق على الإشعارات وبعدين دوس «ضبط تنبيه» تاني")
+            return
+        }
+        val cal = Calendar.getInstance()
+        if (n.reminderAt > 0) cal.timeInMillis = n.reminderAt else cal.add(Calendar.HOUR_OF_DAY, 1)
+        DatePickerDialog(this, { _, y, m, d ->
+            cal.set(y, m, d)
+            TimePickerDialog(this, { _, h, min ->
+                cal.set(Calendar.HOUR_OF_DAY, h)
+                cal.set(Calendar.MINUTE, min)
+                cal.set(Calendar.SECOND, 0)
+                db.setReminder(n.id, cal.timeInMillis)
+                Reminders.schedule(this, n.id, n.text, cal.timeInMillis)
+                toast("اتضبط التنبيه ✓ ${formatReminder(cal.timeInMillis)}")
+                render()
+            }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), true).show()
+        }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
     }
 
     private fun moveNote(n: Note) {

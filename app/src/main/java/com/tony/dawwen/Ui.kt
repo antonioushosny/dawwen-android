@@ -56,6 +56,7 @@ open class BaseActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.decorView.systemUiVisibility =
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        Reminders.createChannel(this)
     }
 }
 

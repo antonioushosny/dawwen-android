@@ -21,10 +21,11 @@ data class Note(
     val createdAt: Long,
     val doneAt: Long,
     val position: Long,
+    val reminderAt: Long = 0L,
 )
 
 /** قاعدة بيانات داخلية (SQLite) — كل الملاحظات والأقسام محفوظة على الموبايل نفسه. */
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dawwen.db", null, 1) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dawwen.db", null, 2) {
 
     companion object {
         @Volatile
@@ -57,7 +58,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dawwen.db", 
                 "done INTEGER NOT NULL DEFAULT 0, " +
                 "created_at INTEGER NOT NULL, " +
                 "done_at INTEGER NOT NULL DEFAULT 0, " +
-                "position INTEGER NOT NULL DEFAULT 0)"
+                "position INTEGER NOT NULL DEFAULT 0, " +
+                "reminder_at INTEGER NOT NULL DEFAULT 0)"
         )
         db.execSQL("CREATE INDEX idx_notes_zone ON notes(zone_id)")
 
@@ -79,7 +81,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dawwen.db", 
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // نسخة 1 — لسه مفيش ترقيات
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE notes ADD COLUMN reminder_at INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     // ---------- الأقسام ----------
@@ -132,14 +136,14 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dawwen.db", 
     // ---------- الملاحظات ----------
 
     fun notes(): List<Note> = readableDatabase.rawQuery(
-        "SELECT id, text, zone_id, done, created_at, done_at, position FROM notes", null
+        "SELECT id, text, zone_id, done, created_at, done_at, position, reminder_at FROM notes", null
     ).use { c ->
         val out = ArrayList<Note>()
         while (c.moveToNext()) {
             out.add(
                 Note(
                     c.getLong(0), c.getString(1), c.getLong(2), c.getInt(3) == 1,
-                    c.getLong(4), c.getLong(5), c.getLong(6),
+                    c.getLong(4), c.getLong(5), c.getLong(6), c.getLong(7),
                 )
             )
         }
@@ -182,6 +186,15 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dawwen.db", 
 
     fun updateText(id: Long, text: String) {
         writableDatabase.update("notes", ContentValues().apply { put("text", text) }, "id = ?", arrayOf(id.toString()))
+    }
+
+    /** atMillis صفر أو null معناها إلغاء التنبيه. */
+    fun setReminder(id: Long, atMillis: Long?) {
+        writableDatabase.update(
+            "notes",
+            ContentValues().apply { put("reminder_at", atMillis ?: 0L) },
+            "id = ?", arrayOf(id.toString())
+        )
     }
 
     fun deleteNote(id: Long) {
