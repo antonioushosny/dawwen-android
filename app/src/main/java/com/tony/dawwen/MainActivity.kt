@@ -29,13 +29,12 @@ class MainActivity : BaseActivity() {
 
     private var mode = Mode.IDLE
     private var recognizer: SpeechRecognizer? = null
-    private var offline: OfflineListening? = null
     private val handler = Handler(Looper.getMainLooper())
     private var lastPartial = ""
     private var pendingText = ""
     private var heardSpeech = false
     private var startedAt = 0L
-    private var savedMusicVolume: Int? = null
+    private var beepMuted = false
 
     private lateinit var micFrame: FrameLayout
     private lateinit var ring: View
@@ -51,8 +50,6 @@ class MainActivity : BaseActivity() {
     private val noSpeechTimeout = Runnable {
         if (mode == Mode.LISTENING && !heardSpeech && lastPartial.isEmpty()) {
             recognizer?.cancel()
-            offline?.cancel()
-            offline = null
             setMode(Mode.IDLE, "مسمعتش حاجة — دوس على المايك وجرّب تاني")
         }
     }
@@ -76,8 +73,6 @@ class MainActivity : BaseActivity() {
         super.onPause()
         if (mode == Mode.LISTENING) {
             recognizer?.cancel()
-            offline?.cancel()
-            offline = null
             handler.removeCallbacks(noSpeechTimeout)
             setMode(Mode.IDLE)
         }
@@ -87,23 +82,33 @@ class MainActivity : BaseActivity() {
         handler.removeCallbacksAndMessages(null)
         recognizer?.destroy()
         recognizer = null
-        offline?.cancel()
-        offline = null
         unmuteBeep()
         super.onDestroy()
     }
 
-    /** خدمة التعرّف على الصوت بتدّي صفّارة بداية ونهاية — بنكتم صوت الميديا لحظتها عشان محدش حوالينا يسمعها. */
+    /**
+     * خدمة التعرّف على الصوت بتدّي صفّارة بداية ونهاية، وممكن تطلع من ستريمات مختلفة حسب الموبايل
+     * (ميديا، نظام، إشعارات) — بنكتمهم كلهم لحظة الاستماع عشان محدش حوالينا يسمع أي صوت خالص.
+     */
+    private val mutedStreams = intArrayOf(
+        AudioManager.STREAM_MUSIC,
+        AudioManager.STREAM_SYSTEM,
+        AudioManager.STREAM_NOTIFICATION,
+        AudioManager.STREAM_ALARM
+    )
+
     private fun muteBeep() {
+        if (beepMuted) return
         val am = getSystemService(AUDIO_SERVICE) as? AudioManager ?: return
-        if (savedMusicVolume == null) savedMusicVolume = am.getStreamVolume(AudioManager.STREAM_MUSIC)
-        am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+        for (s in mutedStreams) runCatching { am.adjustStreamVolume(s, AudioManager.ADJUST_MUTE, 0) }
+        beepMuted = true
     }
 
     private fun unmuteBeep() {
+        if (!beepMuted) return
         val am = getSystemService(AUDIO_SERVICE) as? AudioManager ?: return
-        savedMusicVolume?.let { am.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0) }
-        savedMusicVolume = null
+        for (s in mutedStreams) runCatching { am.adjustStreamVolume(s, AudioManager.ADJUST_UNMUTE, 0) }
+        beepMuted = false
     }
 
     // ---------------- الواجهة ----------------
@@ -137,6 +142,7 @@ class MainActivity : BaseActivity() {
             background = oval(C.RED)
             elevation = dp(6).toFloat()
             isClickable = true
+            isSoundEffectsEnabled = false
             setOnClickListener { onMicTap() }
         }
         mic.addView(ImageView(this).apply { setImageResource(R.drawable.ic_mic) },
@@ -163,6 +169,7 @@ class MainActivity : BaseActivity() {
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(10), dp(16), dp(10))
             isClickable = true
+            isSoundEffectsEnabled = false
             setOnClickListener { writeNote() }
         }
         center.addView(writeLink, lp(MATCH, WRAP))
@@ -179,6 +186,8 @@ class MainActivity : BaseActivity() {
         cancel = label("إلغاء", 17f, C.SUB, true).apply {
             gravity = Gravity.CENTER
             setPadding(dp(24), dp(14), dp(24), dp(14))
+            isClickable = true
+            isSoundEffectsEnabled = false
             setOnClickListener { cancelAll() }
         }
         center.addView(cancel, lp(WRAP, WRAP))
@@ -227,11 +236,7 @@ class MainActivity : BaseActivity() {
     private fun pauseMs(): Long = when (prefs.speed) { 0 -> 1000L; 2 -> 3500L; else -> 2000L }
 
     private fun onMicTap() {
-        if (mode != Mode.LISTENING) {
-            startListening()
-            return
-        }
-        if (prefs.useOfflineEngine) offline?.stop() else recognizer?.stopListening()
+        if (mode == Mode.LISTENING) recognizer?.stopListening() else startListening()
     }
 
     private fun startListening(fresh: Boolean = true) {
@@ -239,6 +244,13 @@ class MainActivity : BaseActivity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
             return
         }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            setMode(Mode.IDLE, "الموبايل مفيهوش خدمة تحويل الكلام لنص — فعّل تطبيق Google")
+            return
+        }
+        recognizer?.destroy()
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
+
         if (fresh) {
             lastPartial = ""
             pendingText = ""
@@ -248,16 +260,6 @@ class MainActivity : BaseActivity() {
             handler.removeCallbacks(noSpeechTimeout)
             handler.postDelayed(noSpeechTimeout, waitMs())
         }
-        if (prefs.useOfflineEngine) startOfflineListening() else startGoogleListening()
-    }
-
-    private fun startGoogleListening() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            setMode(Mode.IDLE, "الموبايل مفيهوش خدمة تحويل الكلام لنص — فعّل تطبيق Google")
-            return
-        }
-        recognizer?.destroy()
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
 
         val lang = prefs.lang
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -274,45 +276,9 @@ class MainActivity : BaseActivity() {
         recognizer?.startListening(intent)
     }
 
-    private fun startOfflineListening() {
-        if (!OfflineVoice.isDownloaded(this)) {
-            setMode(Mode.IDLE, "الموديل الأوفلاين لسه مش منزّل — من الإعدادات")
-            return
-        }
-        status.text = "بيجهّز الموديل…"
-        OfflineVoice.loadModel(this) { model ->
-            if (mode != Mode.LISTENING) return@loadModel
-            if (model == null) {
-                setMode(Mode.IDLE, "معرفتش أحمّل الموديل الأوفلاين — جرّب تنزّله تاني من الإعدادات")
-                return@loadModel
-            }
-            muteBeep()
-            offline = OfflineListening(
-                model,
-                onPartial = { t ->
-                    if (mode == Mode.LISTENING) {
-                        heardSpeech = true
-                        lastPartial = t
-                        transcript.text = t
-                        status.text = "دوس لما تخلص — أو اسكت بس"
-                    }
-                },
-                onFinal = { t -> finishWith(t) },
-                onError = { msg ->
-                    if (mode == Mode.LISTENING) {
-                        if (lastPartial.isNotEmpty()) finishWith(lastPartial)
-                        else setMode(Mode.IDLE, "حصلت مشكلة في المحرك الأوفلاين: $msg")
-                    }
-                }
-            ).also { it.start() }
-        }
-    }
-
     private fun cancelAll() {
         handler.removeCallbacks(noSpeechTimeout)
         recognizer?.cancel()
-        offline?.cancel()
-        offline = null
         pendingText = ""
         setMode(Mode.IDLE)
     }

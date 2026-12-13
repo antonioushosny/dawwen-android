@@ -29,9 +29,4 @@ class Prefs(ctx: Context) {
     var lang: String
         get() = sp.getString("lang", "ar-EG") ?: "ar-EG"
         set(v) = sp.edit().putString("lang", v).apply()
-
-    /** يستخدم محرك التعرّف على الصوت المدمج (Vosk) بدل خدمة Google، عشان يشتغل من غير نت خالص */
-    var useOfflineEngine: Boolean
-        get() = sp.getBoolean("useOfflineEngine", false)
-        set(v) = sp.edit().putBoolean("useOfflineEngine", v).apply()
 }

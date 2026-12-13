@@ -1,6 +1,5 @@
 package com.tony.dawwen
 
-import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.Gravity
@@ -11,8 +10,6 @@ import android.widget.Switch
 import android.widget.TextView
 
 class SettingsActivity : BaseActivity() {
-
-    private lateinit var offlineBox: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,21 +33,13 @@ class SettingsActivity : BaseActivity() {
             if (prefs.lang == "en-US") 1 else 0
         ) { prefs.lang = if (it == 1) "en-US" else "ar-EG" })
 
-        col.addView(label("الصوت بدون إنترنت", 20f, C.TEXT, true).apply {
-            setPadding(dp(4), dp(4), dp(4), dp(8))
-        })
-
-        offlineBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(offlineBox)
-        renderOfflineCard()
-
-        col.addView(label("تنزيل حزمة Google بدون نت ←", 17f, C.GREEN, true).apply {
+        col.addView(label("تنزيل حزمة الصوت بدون نت ←", 17f, C.GREEN, true).apply {
             background = roundRect(C.CARD, dp(16).toFloat(), dp(2), C.GREEN)
             setPadding(dp(16), dp(16), dp(16), dp(16))
             isClickable = true
             setOnClickListener { openOfflineSpeechSettings() }
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(12) })
-        col.addView(label("دي طريقة تانية: تخلّي محرك Google الأساسي يشتغل من غير نت، من غير ما تحتاج محرك Vosk فوق.", 13f, C.SUB).apply {
+        col.addView(label("لو التطبيق قالك إن اللغة مش متاحة وانت من غير نت، دوس هنا ونزّل «العربية (مصر)» أو الإنجليزي من صفحة التعرّف على الكلام بدون إنترنت.", 13f, C.SUB).apply {
             setPadding(dp(4), 0, dp(4), dp(16))
         })
 
@@ -90,59 +79,6 @@ class SettingsActivity : BaseActivity() {
             setBackgroundColor(C.BG)
             addView(col)
         })
-    }
-
-    private fun renderOfflineCard() {
-        offlineBox.removeAllViews()
-        offlineBox.addView(switchCard(
-            "استخدم المحرك الأوفلاين (Vosk)",
-            "تحويل الصوت لنص جوّه الموبايل نفسه من غير أي نت خالص. الدقة في العامية المصرية أقل من جوجل، بس بيشتغل برّه النت تمامًا.",
-            prefs.useOfflineEngine
-        ) { prefs.useOfflineEngine = it })
-
-        if (OfflineVoice.isDownloaded(this)) {
-            offlineBox.addView(card().apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(
-                    texts("الموديل الأوفلاين", "جاهز ✓ (حوالي ${OfflineVoice.MODEL_SIZE_MB} م.ب على مساحة التطبيق)"),
-                    lp(0, WRAP, 1f).apply { marginEnd = dp(12) }
-                )
-                addView(button("امسح", C.SOFT, C.DARK_RED) {
-                    confirm("تمسح الموديل الأوفلاين؟", "هتحتاج تنزّله تاني لو عايز تستخدم المحرك ده.", "امسح") {
-                        OfflineVoice.delete(this@SettingsActivity)
-                        renderOfflineCard()
-                    }
-                })
-            })
-        } else {
-            offlineBox.addView(card().apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(
-                    texts("الموديل الأوفلاين", "لسه مش منزّل — حوالي ${OfflineVoice.MODEL_SIZE_MB} م.ب، يتنزّل مرة واحدة بس (يفضّل على واي فاي)"),
-                    lp(0, WRAP, 1f).apply { marginEnd = dp(12) }
-                )
-                addView(button("نزّل", C.GREEN, C.WHITE) { downloadOfflineModel() })
-            })
-        }
-    }
-
-    private fun downloadOfflineModel() {
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("بينزّل الموديل…")
-            .setMessage("0%")
-            .setCancelable(false)
-            .show()
-        OfflineVoice.download(
-            this,
-            onProgress = { pct -> dialog.setMessage("$pct%") },
-            onDone = { ok, error ->
-                dialog.dismiss()
-                toast(if (ok) "الموديل جاهز ✓" else "فشل التنزيل: ${error ?: "جرّب تاني"}")
-                renderOfflineCard()
-            }
-        )
     }
 
     private fun card(): LinearLayout = LinearLayout(this).apply {

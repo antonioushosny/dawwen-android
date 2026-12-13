@@ -93,6 +93,7 @@ fun Context.button(text: String, bg: Int, fg: Int, radiusDp: Int = 14, onClick: 
         setPadding(dp(16), dp(12), dp(16), dp(12))
         isClickable = true
         isFocusable = true
+        isSoundEffectsEnabled = false
         setOnClickListener { onClick() }
     }
 

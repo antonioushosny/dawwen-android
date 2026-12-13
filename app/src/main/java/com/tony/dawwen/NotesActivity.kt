@@ -62,6 +62,7 @@ class NotesActivity : BaseActivity() {
             background = oval(C.RED)
             elevation = dp(8).toFloat()
             isClickable = true
+            isSoundEffectsEnabled = false
             setOnClickListener {
                 startActivity(
                     Intent(this@NotesActivity, MainActivity::class.java)
@@ -128,6 +129,7 @@ class NotesActivity : BaseActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(10))
             isClickable = true
+            isSoundEffectsEnabled = false
             setOnClickListener { zoneMenu(z, items) }
         }
         head.addView(View(this).apply { background = oval(z.color) },
@@ -147,6 +149,7 @@ class NotesActivity : BaseActivity() {
             background = roundRect(C.CARD, dp(14).toFloat())
             setPadding(dp(10), dp(12), dp(14), dp(12))
             isClickable = true
+            isSoundEffectsEnabled = false
             setOnClickListener { noteMenu(n) }
             setOnLongClickListener { noteMenu(n); true }
             if (done) alpha = 0.65f
@@ -162,6 +165,7 @@ class NotesActivity : BaseActivity() {
             textSize = 15f
             text = if (done) "✓" else ""
             background = if (done) oval(C.SUB) else oval(Color.TRANSPARENT, dp(2), color)
+            isSoundEffectsEnabled = false
             setOnClickListener {
                 db.setDone(n.id, !done)
                 render()
@@ -180,14 +184,23 @@ class NotesActivity : BaseActivity() {
         return row
     }
 
-    /** تلف الصف في إطار: تسحبه يمين أو شمال فيبان زرار المسح تحته، وتكمّل السحب فيتمسح. */
+    /**
+     * تلف الصف في إطار: تسحبه يمين أو شمال فبيبان زرار «مسح» أحمر تحته ويقف عنده —
+     * دوس على الزرار فتتمسح، أو اسحب تاني/دوس في أي حتة تانية فيرجع مكانه (زي سامسونج بالظبط).
+     */
     private fun swipeToDelete(row: View, onDelete: () -> Unit): View {
         val rowParams = row.layoutParams as LinearLayout.LayoutParams
         row.layoutParams = FrameLayout.LayoutParams(MATCH, WRAP)
 
+        val revealPx = dp(84)
+        fun deleteLabel() = label("مسح", 15f, C.WHITE, true).apply { gravity = Gravity.CENTER }
         val backing = FrameLayout(this).apply {
             background = roundRect(C.DARK_RED, dp(14).toFloat())
-            addView(label("مسح", 16f, C.WHITE, true), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+            isClickable = true
+            isSoundEffectsEnabled = false
+            addView(deleteLabel(), FrameLayout.LayoutParams(revealPx, MATCH, Gravity.START))
+            addView(deleteLabel(), FrameLayout.LayoutParams(revealPx, MATCH, Gravity.END))
+            setOnClickListener { onDelete() }
         }
         val wrapper = FrameLayout(this).apply {
             layoutParams = rowParams
@@ -196,9 +209,10 @@ class NotesActivity : BaseActivity() {
         }
 
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
-        val threshold = dp(90)
+        val revealPxF = revealPx.toFloat()
         var downX = 0f
         var dragging = false
+        var openOffset = 0f
         row.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -209,22 +223,23 @@ class NotesActivity : BaseActivity() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - downX
                     if (!dragging && abs(dx) > touchSlop) dragging = true
-                    if (dragging) v.translationX = dx
+                    if (dragging) v.translationX = (openOffset + dx).coerceIn(-revealPxF, revealPxF)
                     dragging
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (dragging) {
-                        val dx = v.translationX
-                        if (abs(dx) > threshold) {
-                            v.animate()
-                                .translationX(if (dx > 0) v.width.toFloat() else -v.width.toFloat())
-                                .alpha(0f)
-                                .setDuration(150)
-                                .withEndAction { onDelete() }
-                                .start()
-                        } else {
-                            v.animate().translationX(0f).setDuration(150).start()
+                        val current = v.translationX
+                        val snapTo = when {
+                            current > revealPxF * 0.4f -> revealPxF
+                            current < -revealPxF * 0.4f -> -revealPxF
+                            else -> 0f
                         }
+                        v.animate().translationX(snapTo).setDuration(150).start()
+                        openOffset = snapTo
+                        true
+                    } else if (openOffset != 0f) {
+                        v.animate().translationX(0f).setDuration(150).start()
+                        openOffset = 0f
                         true
                     } else false
                 }
