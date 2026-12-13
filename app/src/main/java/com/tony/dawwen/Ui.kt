@@ -119,10 +119,21 @@ fun Context.openOfflineSpeechSettings() {
     }
 }
 
-fun Context.promptText(title: String, initial: String, okLabel: String = "حفظ", onOk: (String) -> Unit) {
+fun Context.promptText(
+    title: String,
+    initial: String,
+    okLabel: String = "حفظ",
+    multiline: Boolean = false,
+    onOk: (String) -> Unit
+) {
     val input = EditText(this).apply {
         setText(initial)
         setSelection(text.length)
+        if (multiline) {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3
+            gravity = Gravity.TOP or Gravity.START
+        }
     }
     val box = FrameLayout(this).apply {
         setPadding(dp(20), dp(8), dp(20), 0)

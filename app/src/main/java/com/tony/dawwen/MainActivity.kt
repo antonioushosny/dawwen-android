@@ -3,6 +3,7 @@ package com.tony.dawwen
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -33,6 +34,7 @@ class MainActivity : BaseActivity() {
     private var pendingText = ""
     private var heardSpeech = false
     private var startedAt = 0L
+    private var savedMusicVolume: Int? = null
 
     private lateinit var micFrame: FrameLayout
     private lateinit var ring: View
@@ -42,6 +44,7 @@ class MainActivity : BaseActivity() {
     private lateinit var zoneBox: LinearLayout
     private lateinit var actions: LinearLayout
     private lateinit var cancel: TextView
+    private lateinit var writeLink: TextView
 
     /** لو محدش اتكلم خلال وقت الانتظار، نقفل. */
     private val noSpeechTimeout = Runnable {
@@ -79,7 +82,21 @@ class MainActivity : BaseActivity() {
         handler.removeCallbacksAndMessages(null)
         recognizer?.destroy()
         recognizer = null
+        unmuteBeep()
         super.onDestroy()
+    }
+
+    /** خدمة التعرّف على الصوت بتدّي صفّارة بداية ونهاية — بنكتم صوت الميديا لحظتها عشان محدش حوالينا يسمعها. */
+    private fun muteBeep() {
+        val am = getSystemService(AUDIO_SERVICE) as? AudioManager ?: return
+        if (savedMusicVolume == null) savedMusicVolume = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+    }
+
+    private fun unmuteBeep() {
+        val am = getSystemService(AUDIO_SERVICE) as? AudioManager ?: return
+        savedMusicVolume?.let { am.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0) }
+        savedMusicVolume = null
     }
 
     // ---------------- الواجهة ----------------
@@ -135,6 +152,14 @@ class MainActivity : BaseActivity() {
         }
         center.addView(transcript, lp(MATCH, WRAP))
 
+        writeLink = label("✎  اكتب الملاحظة بدل ما تتكلم", 16f, C.SUB, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            isClickable = true
+            setOnClickListener { writeNote() }
+        }
+        center.addView(writeLink, lp(MATCH, WRAP))
+
         zoneBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         center.addView(zoneBox, lp(MATCH, WRAP))
 
@@ -157,6 +182,7 @@ class MainActivity : BaseActivity() {
 
     private fun setMode(m: Mode, message: String? = null) {
         mode = m
+        if (m != Mode.LISTENING) unmuteBeep()
         micFrame.visibility = if (m == Mode.IDLE || m == Mode.LISTENING) View.VISIBLE else View.GONE
         ring.visibility = if (m == Mode.LISTENING) View.VISIBLE else View.INVISIBLE
         ring.scaleX = 1f
@@ -165,6 +191,7 @@ class MainActivity : BaseActivity() {
         zoneBox.visibility = if (m == Mode.CHOOSE_ZONE) View.VISIBLE else View.GONE
         actions.visibility = if (m == Mode.SAVED) View.VISIBLE else View.GONE
         cancel.visibility = if (m == Mode.LISTENING || m == Mode.CHOOSE_ZONE) View.VISIBLE else View.GONE
+        writeLink.visibility = if (m == Mode.IDLE) View.VISIBLE else View.GONE
         status.visibility = if (m == Mode.SAVED) View.GONE else View.VISIBLE
         status.setTextColor(C.SUB)
         status.setOnClickListener(null)
@@ -229,6 +256,7 @@ class MainActivity : BaseActivity() {
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, pauseMs())
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, pauseMs())
         }
+        muteBeep()
         recognizer?.startListening(intent)
     }
 
@@ -326,8 +354,16 @@ class MainActivity : BaseActivity() {
             setMode(Mode.IDLE, "مسمعتش حاجة — جرّب تاني")
             return
         }
-        pendingText = clean
+        submitNote(clean)
+    }
+
+    private fun submitNote(text: String) {
+        pendingText = text
         if (prefs.askZone) showZoneChoice() else save(db.inbox().id)
+    }
+
+    private fun writeNote() {
+        promptText("اكتب ملاحظة", "", "التالي", multiline = true) { submitNote(it) }
     }
 
     private fun showZoneChoice() {

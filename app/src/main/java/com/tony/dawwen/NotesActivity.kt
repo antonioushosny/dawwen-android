@@ -7,12 +7,15 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.os.Bundle
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import kotlin.math.abs
 
 /** شاشة الملاحظات مقسّمة على الأقسام + تصدير ومشاركة. */
 class NotesActivity : BaseActivity() {
@@ -41,7 +44,7 @@ class NotesActivity : BaseActivity() {
         column.addView(top, lp(MATCH, WRAP))
 
         column.addView(
-            label("دوس على الدايرة لما تخلص · دوس على الملاحظة للنقل أو التعديل أو المسح", 13f, C.SUB).apply {
+            label("دوس على الدايرة لما تخلص · دوس على الملاحظة للنقل أو التعديل · اسحبها يمين أو شمال للمسح", 13f, C.SUB).apply {
                 setPadding(dp(18), dp(2), dp(18), dp(8))
             },
             lp(MATCH, WRAP)
@@ -104,8 +107,13 @@ class NotesActivity : BaseActivity() {
             list.addView(label("اتعملت (${done.size})", 17f, C.SUB, true).apply {
                 setPadding(dp(20), dp(20), dp(20), dp(8))
             })
-            for (n in done) list.addView(noteRow(n, zoneById[n.zoneId], true))
+            for (n in done) list.addView(swipeToDelete(noteRow(n, zoneById[n.zoneId], true)) { deleteNote(n) })
         }
+    }
+
+    private fun deleteNote(n: Note) {
+        db.deleteNote(n.id)
+        render()
     }
 
     private fun zoneSection(z: Zone, items: List<Note>): View {
@@ -127,7 +135,7 @@ class NotesActivity : BaseActivity() {
         head.addView(label(z.name, 18f, z.color, true))
         if (items.isNotEmpty()) head.addView(label("   ${items.size}", 16f, C.SUB, true))
         box.addView(head, lp(MATCH, WRAP))
-        items.forEach { box.addView(noteRow(it, z, false)) }
+        items.forEach { box.addView(swipeToDelete(noteRow(it, z, false)) { deleteNote(it) }) }
         return box
     }
 
@@ -170,6 +178,60 @@ class NotesActivity : BaseActivity() {
         texts.addView(label(meta, 12f, C.SUB).apply { textAlignment = View.TEXT_ALIGNMENT_VIEW_START }, lp(MATCH, WRAP))
         row.addView(texts, lp(0, WRAP, 1f))
         return row
+    }
+
+    /** تلف الصف في إطار: تسحبه يمين أو شمال فيبان زرار المسح تحته، وتكمّل السحب فيتمسح. */
+    private fun swipeToDelete(row: View, onDelete: () -> Unit): View {
+        val rowParams = row.layoutParams as LinearLayout.LayoutParams
+        row.layoutParams = FrameLayout.LayoutParams(MATCH, WRAP)
+
+        val backing = FrameLayout(this).apply {
+            background = roundRect(C.DARK_RED, dp(14).toFloat())
+            addView(label("مسح", 16f, C.WHITE, true), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        }
+        val wrapper = FrameLayout(this).apply {
+            layoutParams = rowParams
+            addView(backing, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(row)
+        }
+
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        val threshold = dp(90)
+        var downX = 0f
+        var dragging = false
+        row.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    dragging = false
+                    false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downX
+                    if (!dragging && abs(dx) > touchSlop) dragging = true
+                    if (dragging) v.translationX = dx
+                    dragging
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (dragging) {
+                        val dx = v.translationX
+                        if (abs(dx) > threshold) {
+                            v.animate()
+                                .translationX(if (dx > 0) v.width.toFloat() else -v.width.toFloat())
+                                .alpha(0f)
+                                .setDuration(150)
+                                .withEndAction { onDelete() }
+                                .start()
+                        } else {
+                            v.animate().translationX(0f).setDuration(150).start()
+                        }
+                        true
+                    } else false
+                }
+                else -> false
+            }
+        }
+        return wrapper
     }
 
     // ---------------- القوائم ----------------
